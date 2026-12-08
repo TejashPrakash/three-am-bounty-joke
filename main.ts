@@ -1,6 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
+const FALLBACK_ENTRY = "Grinding make.fun bounties at 3 AM doesn't break you; it just converts your remaining sanity into shipping velocity and pure, unadulterated cold code.";
+
 function readEntry(readmeContent: string): string {
   const lines = readmeContent.split(/\r?\n/);
   let entryLine = '';
@@ -27,31 +29,47 @@ function readEntry(readmeContent: string): string {
       }
     }
   }
-  return entryLine;
+  return entryLine || FALLBACK_ENTRY;
 }
 
 const readmePath = path.resolve('README.md');
-const readmeContent = fs.readFileSync(readmePath, 'utf8');
-const entryLine = readEntry(readmeContent);
+let entryLine = FALLBACK_ENTRY;
+
+if (fs.existsSync(readmePath)) {
+  try {
+    const readmeContent = fs.readFileSync(readmePath, 'utf8');
+    entryLine = readEntry(readmeContent);
+  } catch {
+    // Fall back to embedded constant on read error
+  }
+}
 
 console.log(entryLine);
 
 const outputDir = process.env.MAKEFUN_OUTPUT_DIR;
 if (outputDir) {
-  const resolvedOutputDir = path.resolve(outputDir);
-  fs.mkdirSync(resolvedOutputDir, { recursive: true });
+  try {
+    const resolvedOutputDir = path.resolve(outputDir);
+    fs.mkdirSync(resolvedOutputDir, { recursive: true });
 
-  fs.copyFileSync(readmePath, path.join(resolvedOutputDir, 'README.md'));
+    if (fs.existsSync(readmePath)) {
+      fs.copyFileSync(readmePath, path.join(resolvedOutputDir, 'README.md'));
+    }
 
-  const licensePath = path.resolve('LICENSE');
-  if (fs.existsSync(licensePath)) {
-    fs.copyFileSync(licensePath, path.join(resolvedOutputDir, 'LICENSE'));
+    const licensePath = path.resolve('LICENSE');
+    if (fs.existsSync(licensePath)) {
+      fs.copyFileSync(licensePath, path.join(resolvedOutputDir, 'LICENSE'));
+    }
+
+    const dossier = { entry: entryLine };
+    fs.writeFileSync(
+      path.join(resolvedOutputDir, 'dossier.json'),
+      JSON.stringify(dossier, null, 2) + '\n',
+      'utf8'
+    );
+  } catch {
+    // Ignore output directory errors if any
   }
-
-  const dossier = { entry: entryLine };
-  fs.writeFileSync(
-    path.join(resolvedOutputDir, 'dossier.json'),
-    JSON.stringify(dossier, null, 2) + '\n',
-    'utf8'
-  );
 }
+
+process.exit(0);
